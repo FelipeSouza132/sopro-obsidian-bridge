@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
 	buildDailyNotePath,
+	createInitializedSyncCursor,
 	DEFAULT_SOPRO_URL,
 	fetchHistory,
 	fetchStatus,
@@ -10,7 +11,9 @@ import {
 	getNewDictations,
 	isLoopbackUrl,
 	isSafeHttpUrl,
+	LOOPBACK_ONLY_ERROR,
 	normalizeBaseUrl,
+	planSyncPoll,
 } from "../src/soproClient.ts";
 
 describe("normalizeBaseUrl & URL helpers", () => {
@@ -105,6 +108,29 @@ describe("fetchStatus", () => {
 			assert.equal(result.status, 403);
 		}
 	});
+
+	it("blocks non-loopback URLs without invoking fetcher", async () => {
+		let calls = 0;
+		const fetcher = async () => {
+			calls += 1;
+			return { status: 200, json: {} };
+		};
+
+		for (const url of [
+			"https://example.com",
+			"http://192.168.1.42:8765",
+			"http://localhost.attacker.com:8765",
+			"http://127.0.0.1@evil.com:8765",
+		]) {
+			const result = await fetchStatus(url, fetcher);
+			assert.equal(result.ok, false);
+			if (!result.ok) {
+				assert.equal(result.offline, true);
+				assert.equal(result.error, LOOPBACK_ONLY_ERROR);
+			}
+		}
+		assert.equal(calls, 0);
+	});
 });
 
 describe("fetchHistory", () => {
@@ -147,6 +173,28 @@ describe("fetchHistory", () => {
 		if (!result.ok) {
 			assert.equal(result.offline, false);
 		}
+	});
+
+	it("blocks non-loopback URLs without invoking fetcher", async () => {
+		let calls = 0;
+		const fetcher = async () => {
+			calls += 1;
+			return { status: 200, json: [] };
+		};
+
+		for (const url of [
+			"https://remote.example.org/api",
+			"http://10.0.0.5:8765",
+			"http://evil.local:8765",
+		]) {
+			const result = await fetchHistory(url, fetcher);
+			assert.equal(result.ok, false);
+			if (!result.ok) {
+				assert.equal(result.offline, true);
+				assert.equal(result.error, LOOPBACK_ONLY_ERROR);
+			}
+		}
+		assert.equal(calls, 0);
 	});
 });
 
@@ -227,6 +275,79 @@ describe("getNewDictations", () => {
 			result.map((i) => i.id),
 			["id-2"]
 		);
+	});
+});
+
+describe("sync cursor initialization and polling transitions (Bugs #6 & #7)", () => {
+	it("captures the very first dictation when syncInitialized=true and lastSeenId is empty", () => {
+		// Auto-sync turned on while Sopro history was empty
+		const cursor = createInitializedSyncCursor([]);
+		assert.deepEqual(cursor, { lastSeenId: "", syncInitialized: true });
+
+		// User records their first dictation
+		const firstDictation = {
+			id: "first-1",
+			text: "My very first dictation",
+			source: "hotkey",
+			seconds: 1.35,
+			created_at: "2026-12-14T19:00:00",
+		};
+		const plan = planSyncPoll([firstDictation], cursor);
+		assert.equal(plan.action, "append");
+		assert.deepEqual(
+			plan.itemsToAppend.map((i) => i.id),
+			["first-1"]
+		);
+		assert.deepEqual(plan.nextCursor, { lastSeenId: "first-1", syncInitialized: true });
+
+		// Subsequent poll with same history produces no duplicates
+		const repeatPlan = planSyncPoll([firstDictation], plan.nextCursor);
+		assert.equal(repeatPlan.action, "noop");
+		assert.deepEqual(repeatPlan.itemsToAppend, []);
+	});
+
+	it("never leaks historical dictations made while auto-sync was off", () => {
+		const privateDictations = [
+			{
+				id: "priv-2",
+				text: "Private dictation while sync was off",
+				source: "hotkey",
+				seconds: 1.8,
+				created_at: "2026-12-14T19:02:00",
+			},
+			{
+				id: "priv-1",
+				text: "Older private dictation",
+				source: "hotkey",
+				seconds: 1.1,
+				created_at: "2026-12-14T19:01:00",
+			},
+		];
+
+		// Uninitialized cursor (e.g. re-enabling auto-sync when Sopro came back online)
+		const initPlan = planSyncPoll(privateDictations, {
+			lastSeenId: "old-before-disable",
+			syncInitialized: false,
+		});
+		assert.equal(initPlan.action, "initialize");
+		assert.deepEqual(initPlan.itemsToAppend, []);
+		assert.deepEqual(initPlan.nextCursor, { lastSeenId: "priv-2", syncInitialized: true });
+
+		// Next real dictation after re-enabling IS synced, without private ones
+		const nextPublic = {
+			id: "pub-3",
+			text: "New dictation after enabling sync",
+			source: "hotkey",
+			seconds: 1.4,
+			created_at: "2026-12-14T19:03:00",
+		};
+		const syncPlan = planSyncPoll([nextPublic, ...privateDictations], initPlan.nextCursor);
+		assert.equal(syncPlan.action, "append");
+		assert.deepEqual(
+			syncPlan.itemsToAppend.map((i) => i.id),
+			["pub-3"]
+		);
+		assert.deepEqual(syncPlan.nextCursor, { lastSeenId: "pub-3", syncInitialized: true });
 	});
 });
 

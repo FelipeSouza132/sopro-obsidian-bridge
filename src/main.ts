@@ -1,10 +1,12 @@
 import { Editor, Notice, Plugin, TFile, normalizePath, requestUrl } from "obsidian";
 import {
 	buildDailyNotePath,
+	createInitializedSyncCursor,
 	fetchHistory,
 	fetchStatus,
 	formatDictationEntry,
-	getNewDictations,
+	isLoopbackUrl,
+	planSyncPoll,
 	type SoproFetcher,
 	type SoproHistoryItem,
 	type SoproResult,
@@ -204,7 +206,7 @@ export default class SoproBridgePlugin extends Plugin {
 				await this.checkConnection(false);
 				return;
 			}
-			await this.syncNewDictations();
+			await this.pollForNewDictations();
 		} finally {
 			this.isPolling = false;
 		}
@@ -227,7 +229,9 @@ export default class SoproBridgePlugin extends Plugin {
 			this.updateStatusBar();
 			if (showNotice) {
 				new Notice(
-					`Sopro is offline at ${this.settings.serverUrl}. Start Sopro on Windows and try again.`
+					!isLoopbackUrl(this.settings.serverUrl)
+						? result.error
+						: `Sopro is offline at ${this.settings.serverUrl}. Start Sopro on Windows and try again.`
 				);
 			}
 		}
@@ -235,23 +239,41 @@ export default class SoproBridgePlugin extends Plugin {
 		return result;
 	}
 
-	async setAutoSyncEnabled(enabled: boolean, showNotice: boolean): Promise<void> {
-		this.settings.autoSyncToDailyNote = enabled;
-
-		// Seed lastSeenId when turning auto-sync on so historical dictations aren't retroactively dumped.
-		if (enabled && !this.settings.lastSeenId) {
-			const hist = await fetchHistory(this.settings.serverUrl, obsidianFetcher);
-			if (hist.ok) {
-				this.connectionState = "online";
-				if (hist.data.length > 0) {
-					this.settings.lastSeenId = hist.data[0].id;
-				}
-			} else {
-				this.connectionState = "offline";
-			}
+	private async initializeSyncCursor(): Promise<boolean> {
+		const res = await fetchHistory(this.settings.serverUrl, obsidianFetcher);
+		if (!res.ok) {
+			this.connectionState = "offline";
+			this.updateStatusBar();
+			return false;
 		}
 
+		this.connectionState = "online";
+		const initialized = createInitializedSyncCursor(res.data);
+		this.settings.lastSeenId = initialized.lastSeenId;
+		this.settings.syncInitialized = initialized.syncInitialized;
 		await this.saveSettings();
+		return true;
+	}
+
+	async setAutoSyncEnabled(enabled: boolean, showNotice: boolean): Promise<void> {
+		const wasEnabled = this.settings.autoSyncToDailyNote;
+		this.settings.autoSyncToDailyNote = enabled;
+
+		if (enabled && !wasEnabled) {
+			// Reset cursor initialization so even if Sopro is offline right now,
+			// the next poll will initialize safely without leaking dictations made while off.
+			this.settings.syncInitialized = false;
+			const initialized = await this.initializeSyncCursor();
+			if (!initialized) {
+				await this.saveSettings();
+			}
+		} else if (!enabled) {
+			this.settings.syncInitialized = false;
+			await this.saveSettings();
+		} else {
+			await this.saveSettings();
+		}
+
 		this.restartPolling();
 
 		if (showNotice) {
@@ -269,7 +291,9 @@ export default class SoproBridgePlugin extends Plugin {
 			this.connectionState = "offline";
 			this.updateStatusBar();
 			new Notice(
-				`Could not reach Sopro at ${this.settings.serverUrl}. Make sure Sopro is running.`
+				!isLoopbackUrl(this.settings.serverUrl)
+					? res.error
+					: `Could not reach Sopro at ${this.settings.serverUrl}. Make sure Sopro is running.`
 			);
 			return null;
 		}
@@ -304,13 +328,15 @@ export default class SoproBridgePlugin extends Plugin {
 		const entry = formatDictationEntry(latest, this.settings.entryTemplate);
 		const filePath = await this.appendEntriesToDailyNote([entry]);
 
-		this.settings.lastSeenId = latest.id;
-		await this.saveSettings();
-
 		new Notice(`Appended dictation to ${filePath}`);
 	}
 
-	private async syncNewDictations(): Promise<void> {
+	private async pollForNewDictations(): Promise<void> {
+		if (!this.settings.syncInitialized) {
+			await this.initializeSyncCursor();
+			return;
+		}
+
 		const res = await fetchHistory(this.settings.serverUrl, obsidianFetcher);
 		if (!res.ok) {
 			this.connectionState = "offline";
@@ -321,30 +347,24 @@ export default class SoproBridgePlugin extends Plugin {
 		this.connectionState = "online";
 		this.updateStatusBar();
 
-		if (res.data.length === 0) {
+		const plan = planSyncPoll(res.data, {
+			lastSeenId: this.settings.lastSeenId,
+			syncInitialized: this.settings.syncInitialized,
+		});
+
+		if (plan.action !== "append" || plan.itemsToAppend.length === 0) {
 			return;
 		}
 
-		// First sync with empty cursor: seed to latest item instead of backfilling entire history.
-		if (!this.settings.lastSeenId) {
-			this.settings.lastSeenId = res.data[0].id;
-			await this.saveSettings();
-			return;
-		}
-
-		const newItems = getNewDictations(res.data, this.settings.lastSeenId);
-		if (newItems.length === 0) {
-			return;
-		}
-
-		const formattedEntries = newItems.map((item) =>
+		const formattedEntries = plan.itemsToAppend.map((item) =>
 			formatDictationEntry(item, this.settings.entryTemplate)
 		);
 
 		await this.appendEntriesToDailyNote(formattedEntries);
 
 		// Persist the newest synced ID immediately so entries are never duplicated.
-		this.settings.lastSeenId = newItems[newItems.length - 1].id;
+		this.settings.lastSeenId = plan.nextCursor.lastSeenId;
+		this.settings.syncInitialized = plan.nextCursor.syncInitialized;
 		await this.saveSettings();
 	}
 

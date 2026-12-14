@@ -1,9 +1,10 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type SoproBridgePlugin from "./main";
 import {
 	DEFAULT_DAILY_NOTE_FORMAT,
 	DEFAULT_ENTRY_TEMPLATE,
 	DEFAULT_SOPRO_URL,
+	LOOPBACK_ONLY_ERROR,
 	formatDictationEntry,
 	isLoopbackUrl,
 	isSafeHttpUrl,
@@ -25,6 +26,7 @@ export interface SoproBridgeSettings {
 	entryTemplate: string;
 	soproDownloadUrl: string;
 	lastSeenId: string;
+	syncInitialized: boolean;
 }
 
 export const DEFAULT_SETTINGS: SoproBridgeSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: SoproBridgeSettings = {
 	entryTemplate: DEFAULT_ENTRY_TEMPLATE,
 	soproDownloadUrl: DEFAULT_SOPRO_DOWNLOAD_URL,
 	lastSeenId: "",
+	syncInitialized: false,
 };
 
 const SAMPLE_DICTATION: SoproHistoryItem = {
@@ -60,6 +63,8 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 	plugin: SoproBridgePlugin;
 	private statusContainerEl: HTMLElement | null = null;
 	private previewEl: HTMLElement | null = null;
+	private urlWarningSlotEl: HTMLElement | null = null;
+	private serverUrlInputValue = "";
 
 	constructor(app: App, plugin: SoproBridgePlugin) {
 		super(app, plugin);
@@ -70,6 +75,7 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		containerEl.addClass("sopro-bridge-settings");
+		this.serverUrlInputValue = this.plugin.settings.serverUrl;
 
 		// Live connection status & offline discovery banner
 		this.statusContainerEl = containerEl.createDiv({ cls: "sopro-bridge-banner-slot" });
@@ -83,23 +89,31 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 			.setDesc(
 				"Local address where Sopro listens for API requests. Sopro only accepts loopback connections (127.0.0.1 or localhost)."
 			)
-			.addText((text) =>
+			.addText((text) => {
 				text
 					.setPlaceholder(DEFAULT_SOPRO_URL)
 					.setValue(this.plugin.settings.serverUrl)
 					.onChange(async (value) => {
-						this.plugin.settings.serverUrl = value.trim() || DEFAULT_SOPRO_URL;
+						const candidate = value.trim() || DEFAULT_SOPRO_URL;
+						this.serverUrlInputValue = candidate;
+						this.updateServerUrlWarning(candidate);
+						if (!isLoopbackUrl(candidate)) {
+							// Never save or poll non-loopback URLs.
+							return;
+						}
+						this.plugin.settings.serverUrl = candidate;
 						await this.plugin.saveSettings();
 						this.plugin.restartPolling();
-					})
-			);
+					});
+				text.inputEl.addEventListener("blur", () => {
+					if (!isLoopbackUrl(this.serverUrlInputValue)) {
+						new Notice(`${LOOPBACK_ONLY_ERROR} Server URL was not saved.`);
+					}
+				});
+			});
 
-		if (!isLoopbackUrl(this.plugin.settings.serverUrl)) {
-			const warnEl = containerEl.createDiv({ cls: "sopro-bridge-warning" });
-			warnEl.setText(
-				"Note: Sopro restricts its HTTP server to 127.0.0.1 / localhost for security. Non-loopback URLs will be rejected."
-			);
-		}
+		this.urlWarningSlotEl = containerEl.createDiv({ cls: "sopro-bridge-warning-slot" });
+		this.updateServerUrlWarning(this.plugin.settings.serverUrl);
 
 		new Setting(containerEl)
 			.setName("Test connection")
@@ -109,6 +123,16 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 					.setButtonText("Test connection")
 					.setCta()
 					.onClick(async () => {
+						if (!isLoopbackUrl(this.serverUrlInputValue)) {
+							const blockedResult: SoproResult<SoproStatus> = {
+								ok: false,
+								offline: true,
+								error: LOOPBACK_ONLY_ERROR,
+							};
+							this.renderStatusBanner(blockedResult);
+							new Notice(LOOPBACK_ONLY_ERROR);
+							return;
+						}
 						button.setDisabled(true);
 						button.setButtonText("Testing...");
 						try {
@@ -224,6 +248,19 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 		);
 	}
 
+	private updateServerUrlWarning(url: string): void {
+		if (!this.urlWarningSlotEl) {
+			return;
+		}
+		this.urlWarningSlotEl.empty();
+		if (!isLoopbackUrl(url)) {
+			const warnEl = this.urlWarningSlotEl.createDiv({ cls: "sopro-bridge-warning" });
+			warnEl.setText(
+				`Blocked: ${LOOPBACK_ONLY_ERROR} External requests are never sent, and non-loopback URLs are not saved.`
+			);
+		}
+	}
+
 	private updateTemplatePreview(): void {
 		if (!this.previewEl) {
 			return;
@@ -280,20 +317,28 @@ export class SoproBridgeSettingTab extends PluginSettingTab {
 			return;
 		}
 
+		const isBlockedLoopback =
+			!isLoopbackUrl(this.serverUrlInputValue || this.plugin.settings.serverUrl) ||
+			result.error === LOOPBACK_ONLY_ERROR;
+
 		const card = this.statusContainerEl.createDiv({
 			cls: "sopro-bridge-banner sopro-bridge-banner--offline",
 		});
 		const header = card.createDiv({ cls: "sopro-bridge-banner-header" });
 		header.createSpan({ cls: "sopro-bridge-dot sopro-bridge-dot--offline" });
-		header.createEl("strong", { text: "Sopro is not running locally" });
+		header.createEl("strong", {
+			text: isBlockedLoopback ? "External server URL blocked" : "Sopro is not running locally",
+		});
 
 		card.createDiv({
 			cls: "sopro-bridge-banner-meta",
-			text: `Could not reach ${this.plugin.settings.serverUrl}. Start Sopro on Windows, then click "Test connection".`,
+			text: isBlockedLoopback
+				? `${LOOPBACK_ONLY_ERROR} Update Sopro server URL to http://127.0.0.1:8765 or http://localhost:8765.`
+				: `Could not reach ${this.plugin.settings.serverUrl}. Start Sopro on Windows, then click "Test connection".`,
 		});
 
 		const downloadUrl = this.plugin.settings.soproDownloadUrl;
-		if (isSafeHttpUrl(downloadUrl)) {
+		if (!isBlockedLoopback && isSafeHttpUrl(downloadUrl)) {
 			const ctaRow = card.createDiv({ cls: "sopro-bridge-banner-cta" });
 			ctaRow.createEl("a", {
 				cls: "sopro-bridge-cta-link",

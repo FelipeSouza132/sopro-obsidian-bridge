@@ -2,6 +2,8 @@ export const DEFAULT_SOPRO_URL = "http://127.0.0.1:8765";
 export const DEFAULT_ENTRY_TEMPLATE = "- {{time}} {{text}}";
 export const DEFAULT_DAILY_NOTE_FORMAT = "YYYY-MM-DD";
 export const DEFAULT_TIMEOUT_MS = 2500;
+export const LOOPBACK_ONLY_ERROR =
+	"Only local loopback URLs (127.0.0.1 / localhost) are allowed.";
 
 export type SoproEngineState =
 	| "idle"
@@ -152,15 +154,23 @@ export async function fetchStatus(
 	fetcher: SoproFetcher,
 	timeoutMs: number = DEFAULT_TIMEOUT_MS
 ): Promise<SoproResult<SoproStatus>> {
-	let origin: string;
+	let normalized: string;
 	try {
-		origin = normalizeBaseUrl(baseUrl);
+		normalized = normalizeBaseUrl(baseUrl);
 	} catch (err) {
 		return { ok: false, offline: false, error: toErrorMessage(err) };
 	}
 
+	if (!isLoopbackUrl(normalized)) {
+		return {
+			ok: false,
+			offline: true,
+			error: LOOPBACK_ONLY_ERROR,
+		};
+	}
+
 	try {
-		const res = await withTimeout(fetcher(`${origin}/api/status`, { timeoutMs }), timeoutMs);
+		const res = await withTimeout(fetcher(`${normalized}/api/status`, { timeoutMs }), timeoutMs);
 		if (res.status < 200 || res.status >= 300) {
 			return {
 				ok: false,
@@ -193,15 +203,23 @@ export async function fetchHistory(
 	fetcher: SoproFetcher,
 	timeoutMs: number = DEFAULT_TIMEOUT_MS
 ): Promise<SoproResult<SoproHistoryItem[]>> {
-	let origin: string;
+	let normalized: string;
 	try {
-		origin = normalizeBaseUrl(baseUrl);
+		normalized = normalizeBaseUrl(baseUrl);
 	} catch (err) {
 		return { ok: false, offline: false, error: toErrorMessage(err) };
 	}
 
+	if (!isLoopbackUrl(normalized)) {
+		return {
+			ok: false,
+			offline: true,
+			error: LOOPBACK_ONLY_ERROR,
+		};
+	}
+
 	try {
-		const res = await withTimeout(fetcher(`${origin}/api/history`, { timeoutMs }), timeoutMs);
+		const res = await withTimeout(fetcher(`${normalized}/api/history`, { timeoutMs }), timeoutMs);
 		if (res.status < 200 || res.status >= 300) {
 			return {
 				ok: false,
@@ -263,6 +281,68 @@ export function getNewDictations(
 	return unseenNewestFirst
 		.filter((item) => item && typeof item.text === "string" && item.text.trim().length > 0)
 		.reverse();
+}
+
+export interface SyncCursorState {
+	lastSeenId: string;
+	syncInitialized: boolean;
+}
+
+export interface SyncPollPlan {
+	action: "initialize" | "noop" | "append";
+	itemsToAppend: SoproHistoryItem[];
+	nextCursor: SyncCursorState;
+}
+
+/**
+ * Computes the initialized auto-sync cursor from current Sopro history.
+ * Captures `history[0]?.id ?? ""` and sets `syncInitialized = true` so dictations made
+ * while auto-sync was off are never retroactively leaked into the vault.
+ */
+export function createInitializedSyncCursor(
+	history: readonly SoproHistoryItem[]
+): SyncCursorState {
+	return {
+		lastSeenId: history[0]?.id ?? "",
+		syncInitialized: true,
+	};
+}
+
+/**
+ * Pure state transition for one auto-sync poll tick.
+ * - When `!cursor.syncInitialized`: seeds the cursor to current history head without emitting items.
+ * - When `cursor.syncInitialized === true`: emits all unseen dictations, including the very first
+ *   dictation when `lastSeenId === ""` (e.g. history was empty when auto-sync was turned on).
+ */
+export function planSyncPoll(
+	history: readonly SoproHistoryItem[],
+	cursor: SyncCursorState
+): SyncPollPlan {
+	if (!cursor.syncInitialized) {
+		return {
+			action: "initialize",
+			itemsToAppend: [],
+			nextCursor: createInitializedSyncCursor(history),
+		};
+	}
+
+	const newItems = getNewDictations(history, cursor.lastSeenId);
+	if (newItems.length === 0) {
+		return {
+			action: "noop",
+			itemsToAppend: [],
+			nextCursor: cursor,
+		};
+	}
+
+	return {
+		action: "append",
+		itemsToAppend: newItems,
+		nextCursor: {
+			lastSeenId: history[0]?.id ?? newItems[newItems.length - 1].id,
+			syncInitialized: true,
+		},
+	};
 }
 
 function pad2(n: number): string {
