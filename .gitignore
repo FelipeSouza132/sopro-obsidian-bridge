@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output (attached directly to GitHub Releases)
+main.js
+*.js.map
+
+# Obsidian local plugin state
+data.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/

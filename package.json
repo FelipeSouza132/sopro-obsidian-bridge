@@ -1,0 +1,30 @@
+{
+	"name": "sopro-bridge",
+	"version": "0.1.0",
+	"description": "Sopro Bridge for Obsidian — connect your vault to Sopro's local Whisper voice dictation server on Windows.",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"test": "node --test test/soproClient.test.mjs",
+		"version": "node version-bump.mjs && git add manifest.json versions.json"
+	},
+	"keywords": [
+		"obsidian",
+		"obsidian-plugin",
+		"sopro",
+		"whisper",
+		"voice-dictation",
+		"local-first"
+	],
+	"author": "Felipe Souza",
+	"license": "MIT",
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"builtin-modules": "^3.3.0",
+		"esbuild": "^0.24.0",
+		"obsidian": "latest",
+		"tslib": "^2.7.0",
+		"typescript": "^5.7.2"
+	}
+}
