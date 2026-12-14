@@ -134,8 +134,8 @@ export default class SoproBridgePlugin extends Plugin {
 		}
 
 		this.statusBarEl.addClass("is-unknown");
-		this.statusTextEl.setText("Sopro: Ready");
-		this.statusBarEl.setAttr("title", "Click to check local Sopro connection.");
+		this.statusTextEl.setText("Sopro: Checking…");
+		this.statusBarEl.setAttr("title", "Checking local Sopro connection. Click to re-check.");
 	}
 
 	private registerCommands(): void {
@@ -293,9 +293,6 @@ export default class SoproBridgePlugin extends Plugin {
 
 		const text = latest.text.trim();
 		editor.replaceSelection(text);
-
-		this.settings.lastSeenId = latest.id;
-		await this.saveSettings();
 	}
 
 	private async appendLatestToDailyNote(): Promise<void> {
