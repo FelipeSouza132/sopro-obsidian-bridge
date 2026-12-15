@@ -86,16 +86,17 @@ export function isSafeHttpUrl(url: string): boolean {
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 	const clamped = Math.max(100, timeoutMs);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const scheduler = typeof window !== "undefined" ? window : globalThis;
+	let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
 	const timeoutPromise = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => {
+		timer = scheduler.setTimeout(() => {
 			reject(new Error(`Request timed out after ${clamped}ms`));
 		}, clamped);
 	});
 
 	return Promise.race([promise, timeoutPromise]).finally(() => {
 		if (timer !== undefined) {
-			clearTimeout(timer);
+			scheduler.clearTimeout(timer);
 		}
 	});
 }
