@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="Sopro Bridge for Obsidian" width="100%">
+<img src="docs/banner.png" alt="Sopro Bridge for Obsidian" width="100%">
 
 # Sopro Bridge for Obsidian
 
 **Local, offline voice dictation — straight into your Obsidian notes.**
 
-[![Version](https://img.shields.io/github/manifest-json/v/FelipeSouza132/sopro-obsidian-bridge?label=version&color=7c3aed)](manifest.json)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Obsidian plugin](https://img.shields.io/badge/Obsidian-plugin-7c3aed?logo=obsidian&logoColor=white)](https://obsidian.md)
-[![Offline](https://img.shields.io/badge/offline-loopback%20only-2ea44f)](#privacy--disclosures)
+[![Version](https://img.shields.io/github/manifest-json/v/FelipeSouza132/sopro-obsidian-bridge?label=version&color=e7763a&labelColor=111113)](manifest.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-e7763a.svg?labelColor=111113)](LICENSE)
+[![Obsidian plugin](https://img.shields.io/badge/Obsidian-plugin-e7763a?logo=obsidian&logoColor=white&labelColor=111113)](https://obsidian.md)
+[![Offline](https://img.shields.io/badge/offline-loopback%20only-3a3a40?labelColor=111113)](#privacy--disclosures)
 
 [Features](#features) · [How it works](#how-it-works) · [Install](#installation) · [Usage](#commands) · [Settings](#settings) · [Privacy](#privacy--disclosures)
 
