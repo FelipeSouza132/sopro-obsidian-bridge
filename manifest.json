@@ -1,7 +1,7 @@
 {
 	"id": "sopro-bridge",
 	"name": "Sopro Bridge",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"minAppVersion": "1.5.0",
 	"description": "Connect your vault to Sopro, a local Whisper voice dictation app for Windows. Insert or auto-sync transcriptions straight to your cursor or daily note.",
 	"author": "Felipe Souza",

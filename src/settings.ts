@@ -3,6 +3,7 @@ import type SoproBridgePlugin from "./main";
 import {
 	DEFAULT_DAILY_NOTE_FORMAT,
 	DEFAULT_ENTRY_TEMPLATE,
+	DEFAULT_SOPRO_DOWNLOAD_URL,
 	DEFAULT_SOPRO_URL,
 	LOOPBACK_ONLY_ERROR,
 	formatDictationEntry,
@@ -13,7 +14,6 @@ import {
 	type SoproStatus,
 } from "./soproClient";
 
-export const DEFAULT_SOPRO_DOWNLOAD_URL = "https://sopro-app-ruddy.vercel.app";
 export const MIN_POLL_INTERVAL_SECONDS = 2;
 export const MAX_POLL_INTERVAL_SECONDS = 300;
 

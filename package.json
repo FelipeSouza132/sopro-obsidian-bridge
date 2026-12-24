@@ -1,6 +1,6 @@
 {
 	"name": "sopro-bridge",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Sopro Bridge for Obsidian — connect your vault to Sopro's local Whisper voice dictation server on Windows.",
 	"main": "main.js",
 	"scripts": {

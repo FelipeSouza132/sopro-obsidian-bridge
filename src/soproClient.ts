@@ -1,4 +1,7 @@
 export const DEFAULT_SOPRO_URL = "http://127.0.0.1:8765";
+export const DEFAULT_SOPRO_DOWNLOAD_URL = "https://getsopro.com.br/?utm_source=sopro-bridge";
+/** Host used as the default download link up to 0.1.1; only kept to migrate saved settings. */
+const LEGACY_DOWNLOAD_HOST = "sopro-app-ruddy.vercel.app";
 export const DEFAULT_ENTRY_TEMPLATE = "- {{time}} {{text}}";
 export const DEFAULT_DAILY_NOTE_FORMAT = "YYYY-MM-DD";
 export const DEFAULT_TIMEOUT_MS = 2500;
@@ -81,6 +84,16 @@ export function isSafeHttpUrl(url: string): boolean {
 		return parsed.protocol === "https:" || parsed.protocol === "http:";
 	} catch {
 		return false;
+	}
+}
+
+/** Moves a saved legacy download link to the current site; any custom link is returned untouched. */
+export function migrateDownloadUrl(url: string): string {
+	try {
+		const parsed = new URL((url || "").trim());
+		return parsed.hostname === LEGACY_DOWNLOAD_HOST ? DEFAULT_SOPRO_DOWNLOAD_URL : url;
+	} catch {
+		return url;
 	}
 }
 

@@ -6,6 +6,7 @@ import {
 	fetchStatus,
 	formatDictationEntry,
 	isLoopbackUrl,
+	migrateDownloadUrl,
 	planSyncPoll,
 	type SoproFetcher,
 	type SoproHistoryItem,
@@ -74,6 +75,12 @@ export default class SoproBridgePlugin extends Plugin {
 			...(loaded ?? {}),
 		};
 		this.settings.pollIntervalSeconds = clampPollInterval(this.settings.pollIntervalSeconds);
+
+		const downloadUrl = migrateDownloadUrl(this.settings.soproDownloadUrl);
+		if (downloadUrl !== this.settings.soproDownloadUrl) {
+			this.settings.soproDownloadUrl = downloadUrl;
+			await this.saveData(this.settings);
+		}
 	}
 
 	async saveSettings(): Promise<void> {

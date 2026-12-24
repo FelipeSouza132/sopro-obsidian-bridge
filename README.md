@@ -17,7 +17,7 @@
 
 ---
 
-Connect your vault directly to **[Sopro](https://sopro-app-ruddy.vercel.app)** — a local, offline Whisper voice dictation app for Windows (NVIDIA CUDA, AMD Vulkan, and CPU). Insert your latest dictation at the cursor or automatically append new voice notes to your daily note.
+Connect your vault directly to **[Sopro](https://getsopro.com.br/?utm_source=sopro-bridge)** — a local, offline Whisper voice dictation app for Windows (NVIDIA CUDA, AMD Vulkan, and CPU). Insert your latest dictation at the cursor or automatically append new voice notes to your daily note.
 
 ## How it works
 
@@ -42,7 +42,7 @@ Connect your vault directly to **[Sopro](https://sopro-app-ruddy.vercel.app)** �
 ## Requirements
 
 - Desktop Obsidian (`v1.5.0` or newer — desktop only).
-- [Sopro](https://sopro-app-ruddy.vercel.app) running locally on Windows (listening on `http://127.0.0.1:8765` by default).
+- [Sopro](https://getsopro.com.br/?utm_source=sopro-bridge) running locally on Windows (listening on `http://127.0.0.1:8765` by default).
 
 ## Installation
 
@@ -83,7 +83,7 @@ Open the Command Palette (`Ctrl+P`) and search for **Sopro Bridge**:
 | **Daily notes folder** | `""` (vault root) | Optional vault folder for daily notes (e.g., `Daily Notes`). |
 | **Daily note filename format** | `YYYY-MM-DD` | Date format supporting `YYYY`, `YY`, `MM`, `M`, `DD`, `D`. |
 | **Entry template** | `- {{time}} {{text}}` | Line format for appended dictations (with live preview). |
-| **Sopro download link** | `https://sopro-app-ruddy.vercel.app` | Link displayed in the settings banner when Sopro is not running locally. |
+| **Sopro download link** | `https://getsopro.com.br/?utm_source=sopro-bridge` | Link displayed in the settings banner when Sopro is not running locally. |
 
 ## Privacy & disclosures
 
@@ -91,7 +91,7 @@ In accordance with Obsidian's Developer Policies, please note the following befo
 
 - **🔒 Local-only network communication:** Sopro Bridge communicates strictly over your local loopback interface (`http://127.0.0.1:8765/api/status` and `http://127.0.0.1:8765/api/history`, configurable in settings). No audio, transcriptions, vault contents, analytics, or telemetry are ever sent to the cloud or any external server. Sopro itself restricts its built-in HTTP server to `127.0.0.1` / `localhost`.
 - **💳 External paid companion app (closed-source):** Sopro Bridge is an open-source (MIT) plugin, but it requires the **Sopro** desktop application for Windows to function. Sopro is closed-source software that includes **50 free trial dictations** and requires a **one-time paid license** (processed via Creem) for unlimited use afterward.
-- **🔗 Optional external link in settings:** When the local Sopro desktop app is not running, the plugin's Settings tab displays an optional link to the [Sopro website](https://sopro-app-ruddy.vercel.app) so you can download or learn about the companion app. No background requests are made to that URL.
+- **🔗 Optional external link in settings:** When the local Sopro desktop app is not running, the plugin's Settings tab displays an optional link to the [Sopro website](https://getsopro.com.br/?utm_source=sopro-bridge) so you can download or learn about the companion app. No background requests are made to that URL.
 
 ## Development & testing
 

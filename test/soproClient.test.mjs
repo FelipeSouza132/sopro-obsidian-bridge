@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
 	buildDailyNotePath,
 	createInitializedSyncCursor,
+	DEFAULT_SOPRO_DOWNLOAD_URL,
 	DEFAULT_SOPRO_URL,
 	fetchHistory,
 	fetchStatus,
@@ -12,6 +13,7 @@ import {
 	isLoopbackUrl,
 	isSafeHttpUrl,
 	LOOPBACK_ONLY_ERROR,
+	migrateDownloadUrl,
 	normalizeBaseUrl,
 	planSyncPoll,
 } from "../src/soproClient.ts";
@@ -43,6 +45,31 @@ describe("normalizeBaseUrl & URL helpers", () => {
 		assert.equal(isSafeHttpUrl("https://sopro.app"), true);
 		assert.equal(isSafeHttpUrl("http://127.0.0.1:8765"), true);
 		assert.equal(isSafeHttpUrl("javascript:alert(1)"), false);
+	});
+});
+
+describe("migrateDownloadUrl", () => {
+	it("moves the legacy download link to the current site", () => {
+		assert.equal(DEFAULT_SOPRO_DOWNLOAD_URL, "https://getsopro.com.br/?utm_source=sopro-bridge");
+		for (const legacy of [
+			"https://sopro-app-ruddy.vercel.app",
+			"https://sopro-app-ruddy.vercel.app/",
+			" https://sopro-app-ruddy.vercel.app/#pricing ",
+		]) {
+			assert.equal(migrateDownloadUrl(legacy), DEFAULT_SOPRO_DOWNLOAD_URL);
+		}
+	});
+
+	it("keeps current, custom and malformed links untouched", () => {
+		for (const url of [
+			DEFAULT_SOPRO_DOWNLOAD_URL,
+			"https://example.com/sopro",
+			"https://example.com/?ref=sopro-app-ruddy.vercel.app",
+			"not-a-url",
+			"",
+		]) {
+			assert.equal(migrateDownloadUrl(url), url);
+		}
 	});
 });
 
